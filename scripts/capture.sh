@@ -6,11 +6,16 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 
-adb install -r -t apk/fern.apk
-PKG=com.endroid.fern.debug
+adb install -r -t -g apk/fern.apk
+
+# Production release id vs debug build
+if [ "${PKG_MODE:-release}" = "debug" ]; then
+  PKG=com.endroid.fern.debug
+else
+  PKG=com.endroid.fern
+fi
 ACT=com.endroid.fern.MainActivity
 
-# Optional runtime permissions (ignore failures)
 for p in android.permission.POST_NOTIFICATIONS; do
   adb shell pm grant "$PKG" "$p" 2>/dev/null || true
 done
@@ -19,7 +24,6 @@ adb shell am force-stop "$PKG" 2>/dev/null || true
 adb shell am start -W -n "$PKG/$ACT" || adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
 sleep 6
 
-# Dismiss common permission / dialog prompts if present
 dismiss_dialog() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
@@ -53,10 +57,8 @@ import sys,re,subprocess
 label=sys.argv[1]
 xml=open("/tmp/ui.xml",encoding="utf-8",errors="ignore").read()
 for attr in ("text","content-desc"):
-    # exact
     m=re.search(r'%s="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'%(attr,re.escape(label)), xml)
     if not m:
-        # contains
         m=re.search(r'%s="[^"]*%s[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'%(attr,re.escape(label)), xml)
     if m:
         x1,y1,x2,y2=map(int,m.groups())
@@ -68,24 +70,20 @@ sys.exit(1)
 PY
 }
 
-# 01 Home
 adb shell am start -n "$PKG/$ACT" >/dev/null 2>&1 || true
 sleep 2
 tap "Home" || true
 sleep 2
 adb exec-out screencap -p > raw/01_home.png
 
-# 02 Details
 tap "Details" || true
 sleep 3
 adb exec-out screencap -p > raw/02_details.png
 
-# 03 Apps
 tap "Apps" || true
 sleep 3
 adb exec-out screencap -p > raw/03_apps.png
 
-# 04 Settings via More
 tap "More" || true
 sleep 2
 tap "Settings" || true
