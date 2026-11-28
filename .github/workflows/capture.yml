@@ -38,6 +38,27 @@ jobs:
           git clone --depth 1 https://github.com/wized2/Fern.git /tmp/Fern
           cd /tmp/Fern
           chmod +x gradlew
+          # Emulator is x86_64; Fern defaultConfig filters only ARM ABIs — widen for CI screenshots.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle.kts")
+          t = p.read_text()
+          t2 = t.replace(
+              'abiFilters += listOf("arm64-v8a", "armeabi-v7a")',
+              'abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")',
+          )
+          if t2 == t:
+              # fallback: comment out ndk block lines containing abiFilters
+              lines = []
+              for line in t.splitlines(True):
+                  if "abiFilters" in line:
+                      lines.append("// " + line)
+                  else:
+                      lines.append(line)
+              t2 = "".join(lines)
+          p.write_text(t2)
+          print("abi filters patched for emulator")
+          PY
           ./gradlew :app:assembleStableDebug --stacktrace
           cp app/build/outputs/apk/stable/debug/*-stable-debug.apk "$GITHUB_WORKSPACE/apk/fern.apk" \
             || cp app/build/outputs/apk/stable/debug/*.apk "$GITHUB_WORKSPACE/apk/fern.apk"
