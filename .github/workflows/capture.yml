@@ -25,70 +25,21 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -la /dev/kvm || true
 
-      - name: Fetch Fern APK
+      - name: Download Fern release APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eux
           mkdir -p apk
-          # Prefer latest GitHub release asset (signed, production id)
-          API="https://api.github.com/repos/wized2/Fern/releases/latest"
-          JSON=$(curl -sS -H "Authorization: token $GH_TOKEN" -H "Accept: application/vnd.github+json" "$API")
-          URL=$(python3 -c 'import json,sys;d=json.loads(sys.argv[1]);
-assets=d.get("assets") or []
-apk=[a for a in assets if a["name"].endswith(".apk")]
-print(apk[0]["browser_download_url"] if apk else "")' "$JSON")
-          if [ -n "$URL" ]; then
-            curl -sSL -H "Authorization: token $GH_TOKEN" -H "Accept: application/octet-stream" \
-              -o apk/fern.apk "$URL"
-            echo "PKG_MODE=release" > apk/mode.env
-          else
-            echo "No release APK; will build debug"
-            echo "PKG_MODE=debug" > apk/mode.env
-          fi
-          ls -la apk/ || true
+          curl -sS -H "Authorization: token ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/wized2/Fern/releases/latest" > /tmp/rel.json
+          URL=$(python3 -c "import json; d=json.load(open('/tmp/rel.json')); print(next(a['browser_download_url'] for a in d.get('assets',[]) if a['name'].endswith('.apk')))")
+          curl -sSL -H "Authorization: token ${GH_TOKEN}" -H "Accept: application/octet-stream" -o apk/fern.apk "$URL"
+          test -s apk/fern.apk
+          ls -la apk/fern.apk
+          echo "PKG_MODE=release" > apk/mode.env
 
-      - name: Set up JDK 17
-        if: hashFiles('apk/fern.apk') == ''
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Setup Android SDK
-        if: hashFiles('apk/fern.apk') == ''
-        uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-
-      - name: Build Fern stableDebug APK (fallback)
-        if: hashFiles('apk/fern.apk') == ''
-        run: |
-          set -eux
-          git clone --depth 1 https://github.com/wized2/Fern.git /tmp/Fern
-          cd /tmp/Fern
-          chmod +x gradlew
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("app/build.gradle.kts")
-          t = p.read_text()
-          t2 = t.replace(
-              'abiFilters += listOf("arm64-v8a", "armeabi-v7a")',
-              'abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")',
-          )
-          if t2 == t:
-              lines=[]
-              for line in t.splitlines(True):
-                  lines.append("// "+line if "abiFilters" in line else line)
-              t2="".join(lines)
-          p.write_text(t2)
-          PY
-          ./gradlew :app:assembleStableDebug --stacktrace
-          cp app/build/outputs/apk/stable/debug/*.apk "$GITHUB_WORKSPACE/apk/fern.apk"
-          echo "PKG_MODE=debug" > "$GITHUB_WORKSPACE/apk/mode.env"
-          ls -la "$GITHUB_WORKSPACE/apk/"
-
-      - name: Emulator + screenshots (Pixel class)
+      - name: Emulator + screenshots
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -102,9 +53,7 @@ print(apk[0]["browser_download_url"] if apk else "")' "$JSON")
           script: |
             pip install --user Pillow -q
             export PATH="$HOME/.local/bin:$PATH"
-            # shellcheck source=/dev/null
-            source apk/mode.env || true
-            export PKG_MODE="${PKG_MODE:-release}"
+            export PKG_MODE=release
             bash scripts/capture.sh
 
       - name: Verify screenshots
@@ -116,7 +65,7 @@ print(apk[0]["browser_download_url"] if apk else "")' "$JSON")
             echo "$f $size bytes"
             test "$size" -gt 20000
           done
-          file screenshots/01_home.png screenshots/02_details.png screenshots/03_apps.png screenshots/04_settings.png | grep -i PNG
+          file screenshots/01_home.png screenshots/02_details.png screenshots/03_apps.png screenshots/04_settings.png
 
       - name: Commit screenshots
         run: |
