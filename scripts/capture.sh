@@ -74,32 +74,27 @@ sys.exit(1)
 PY
 }
 
-adb shell am start -n "$PKG/$ACT" >/dev/null 2>&1 || true
-sleep 2
+# --- Home dark (only home is captured in dark) ---
+adb shell cmd uimode night yes || adb shell settings put secure ui_night_mode 2 || true
+sleep 1
+adb shell am force-stop "$PKG" 2>/dev/null || true
+adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || true
+sleep 4
 tap "Home" || true
 sleep 2
-# Primary: Fern home in dark theme
-adb exec-out screencap -p > raw/01_home.png
-cp raw/01_home.png raw/01_home_dark.png
+adb exec-out screencap -p > raw/01_home_dark.png
 
-# Also capture light home for store assets
+# --- Light theme for home + all other screens ---
 adb shell cmd uimode night no || adb shell settings put secure ui_night_mode 1 || true
-sleep 2
+sleep 1
 adb shell am force-stop "$PKG" 2>/dev/null || true
 adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || true
 sleep 4
 tap "Home" || true
 sleep 2
 adb exec-out screencap -p > raw/01_home_light.png
-
-# Restore dark for the rest of the flow (Details / Apps / Settings)
-adb shell cmd uimode night yes || adb shell settings put secure ui_night_mode 2 || true
-sleep 2
-adb shell am force-stop "$PKG" 2>/dev/null || true
-adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || true
-sleep 4
-tap "Home" || true
-sleep 1
+# Primary gallery home stays light (matches Details/Apps/More)
+cp raw/01_home_light.png raw/01_home.png
 
 tap "Details" || true
 sleep 3
