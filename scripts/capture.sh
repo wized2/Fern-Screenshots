@@ -110,7 +110,9 @@ sleep 3
 adb exec-out screencap -p > raw/03_apps.png
 
 tap "More" || true
-sleep 2
+sleep 3
+adb exec-out screencap -p > raw/05_more.png
+
 tap "Settings" || true
 sleep 3
 adb exec-out screencap -p > raw/04_settings.png
@@ -142,7 +144,7 @@ def frame(src, dst):
     d.rounded_rectangle((0,int(bh*0.24)+75,5,int(bh*0.24)+150), radius=3, fill=(40,40,44,255))
     body.save(dst)
 
-names = ["01_home.png","02_details.png","03_apps.png","04_settings.png"]
+names = ["01_home.png","02_details.png","03_apps.png","04_settings.png","05_more.png"]
 extras = ["01_home_dark.png","01_home_light.png"]
 for n in names + extras:
     p = RAW/n
