@@ -6,6 +6,10 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
 
+# Force system dark theme so Fern home renders in dark (Material You / system)
+adb shell cmd uimode night yes || adb shell settings put secure ui_night_mode 2 || true
+sleep 1
+
 adb install -r -t -g apk/fern.apk
 
 # Production release id vs debug build
@@ -74,7 +78,28 @@ adb shell am start -n "$PKG/$ACT" >/dev/null 2>&1 || true
 sleep 2
 tap "Home" || true
 sleep 2
+# Primary: Fern home in dark theme
 adb exec-out screencap -p > raw/01_home.png
+cp raw/01_home.png raw/01_home_dark.png
+
+# Also capture light home for store assets
+adb shell cmd uimode night no || adb shell settings put secure ui_night_mode 1 || true
+sleep 2
+adb shell am force-stop "$PKG" 2>/dev/null || true
+adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || true
+sleep 4
+tap "Home" || true
+sleep 2
+adb exec-out screencap -p > raw/01_home_light.png
+
+# Restore dark for the rest of the flow (Details / Apps / Settings)
+adb shell cmd uimode night yes || adb shell settings put secure ui_night_mode 2 || true
+sleep 2
+adb shell am force-stop "$PKG" 2>/dev/null || true
+adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || true
+sleep 4
+tap "Home" || true
+sleep 1
 
 tap "Details" || true
 sleep 3
@@ -118,8 +143,12 @@ def frame(src, dst):
     body.save(dst)
 
 names = ["01_home.png","02_details.png","03_apps.png","04_settings.png"]
-for n in names:
+extras = ["01_home_dark.png","01_home_light.png"]
+for n in names + extras:
     p = RAW/n
+    if n in extras and not p.exists():
+        print("skip missing extra", n)
+        continue
     assert p.exists(), n
     assert p.stat().st_size > 20000, (n, p.stat().st_size)
     frame(p, OUT/n)

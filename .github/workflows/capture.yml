@@ -59,13 +59,13 @@ jobs:
       - name: Verify screenshots
         run: |
           set -eux
-          for f in screenshots/01_home.png screenshots/02_details.png screenshots/03_apps.png screenshots/04_settings.png; do
+          for f in screenshots/01_home.png screenshots/01_home_dark.png screenshots/01_home_light.png screenshots/02_details.png screenshots/03_apps.png screenshots/04_settings.png; do
             test -f "$f"
             size=$(stat -c%s "$f")
             echo "$f $size bytes"
             test "$size" -gt 20000
           done
-          file screenshots/01_home.png screenshots/02_details.png screenshots/03_apps.png screenshots/04_settings.png
+          file screenshots/01_home.png screenshots/01_home_dark.png screenshots/01_home_light.png screenshots/02_details.png screenshots/03_apps.png screenshots/04_settings.png
 
       - name: Commit screenshots
         run: |
