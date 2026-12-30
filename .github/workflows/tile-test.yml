@@ -15,12 +15,19 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Download APKs
+      - uses: actions/checkout@v4
+        with:
+          repository: wized2/Fern
+          ref: fix/quick-tile
+          path: fern
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build fixed APK
         run: |
-          mkdir -p apk
-          for v in v1.18.1 v1.18.3; do
-            curl -fsSL -o apk/$v.apk https://github.com/wized2/Fern/releases/download/$v/Fern-release.apk
-          done
+          cd fern && chmod +x gradlew && ./gradlew --no-daemon assembleStableDebug
+          cd .. && mkdir -p apk && cp fern/app/build/outputs/apk/stable/debug/*.apk apk/fixed.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 31

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Reproduces the quick settings tile on an Android 12 emulator.
-PKG=com.endroid.fern
+PKG=com.endroid.fern.debug
 TILE=$PKG/com.endroid.fern.overlay.OverlayTileService
 adb root; sleep 3
 state() {
@@ -15,6 +15,8 @@ click() {
   adb shell cmd statusbar click-tile $TILE; sleep 5
   adb shell cmd statusbar collapse; sleep 2
   state "$1"
+  adb shell dumpsys activity activities | grep -m1 mResumedActivity
+  adb logcat -d | grep -E "Toast|FATAL" | grep -i fern | tail -5
   adb logcat -d | grep -iE "$PKG|OverlayTile|ForegroundService|AndroidRuntime|TileLifecycle|TileService|Background activity" | tail -40
 }
 for apk in apk/*.apk; do
