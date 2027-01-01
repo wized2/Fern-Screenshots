@@ -38,6 +38,8 @@ PY
     sleep 2
   done
   echo "missing: $1"
+  adb shell uiautomator dump /sdcard/ui.xml || true
+  adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc|package)="[^"]+"' | sort | uniq -c || true
   adb exec-out screencap -p > "screenshots/failed.png"
   return 1
 }
