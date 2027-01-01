@@ -58,10 +58,10 @@ night yes; launch
 tap "New widget"; shot 02_create
 
 launch
-tap "Device rings"; shot 03_preview
+tap "Aurora clock"; shot 03_preview
 
-# Put two template widgets on the launcher. The second button is the launcher's own dialog.
-for name in "Wallpaper clock" "Device rings"; do
+# Put template widgets on the launcher. The second button is the launcher's own dialog.
+for name in "Aurora clock" "Battery orb" "Calendar card"; do
   launch
   tap "$name"
   tap "Add to home screen"

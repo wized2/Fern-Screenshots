@@ -30,12 +30,24 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -la /dev/kvm || true
 
-      - name: Download Frond release APK
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: wized2/Frond
+          ref: beta
+          path: frond
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build Frond from the beta branch
+        working-directory: frond
         run: |
-          mkdir -p apk
-          gh release download --repo wized2/Frond --pattern 'Frond-release.apk' --output apk/frond.apk
+          chmod +x gradlew
+          ./gradlew assembleStableRelease
+          mkdir -p ../apk
+          cp app/build/outputs/apk/stable/release/*.apk ../apk/frond.apk
 
       - name: Emulator + screenshots
         uses: reactivecircus/android-emulator-runner@v2
@@ -43,9 +55,9 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_7
           force-avd-creation: true
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -skin 1080x2424
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -skin 1080x2400
           disable-animations: true
           emulator-boot-timeout: 900
           script: |
