@@ -1,9 +1,9 @@
-name: Capture Fern screenshots
+name: Capture Frond screenshots
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [frond]
     paths:
       - '.github/workflows/capture.yml'
       - 'scripts/**'
@@ -13,7 +13,7 @@ permissions:
 
 # One capture at a time — avoids red CI from concurrent push races
 concurrency:
-  group: fern-screenshots-capture
+  group: frond-screenshots-capture
   cancel-in-progress: false
 
 jobs:
@@ -30,19 +30,12 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -la /dev/kvm || true
 
-      - name: Download Fern release APK
+      - name: Download Frond release APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -eux
           mkdir -p apk
-          curl -sS -H "Authorization: token ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/wized2/Fern/releases/latest" > /tmp/rel.json
-          URL=$(python3 -c "import json; d=json.load(open('/tmp/rel.json')); print(next(a['browser_download_url'] for a in d.get('assets',[]) if a['name'].endswith('.apk')))")
-          curl -sSL -H "Authorization: token ${GH_TOKEN}" -H "Accept: application/octet-stream" -o apk/fern.apk "$URL"
-          test -s apk/fern.apk
-          ls -la apk/fern.apk
-          echo "PKG_MODE=release" > apk/mode.env
+          gh release download --repo wized2/Frond --pattern 'Frond-release.apk' --output apk/frond.apk
 
       - name: Emulator + screenshots
         uses: reactivecircus/android-emulator-runner@v2
@@ -58,19 +51,7 @@ jobs:
           script: |
             pip install --user Pillow -q
             export PATH="$HOME/.local/bin:$PATH"
-            export PKG_MODE=release
             bash scripts/capture.sh
-
-      - name: Verify screenshots
-        run: |
-          set -eux
-          for f in screenshots/01_home.png screenshots/01_home_dark.png screenshots/01_home_light.png screenshots/02_details.png screenshots/03_apps.png screenshots/04_settings.png screenshots/05_more.png; do
-            test -f "$f"
-            size=$(stat -c%s "$f")
-            echo "$f $size bytes"
-            test "$size" -gt 20000
-          done
-          file screenshots/01_home.png screenshots/01_home_dark.png screenshots/01_home_light.png screenshots/02_details.png screenshots/03_apps.png screenshots/04_settings.png screenshots/05_more.png
 
       - name: Commit screenshots
         run: |
@@ -82,24 +63,24 @@ jobs:
             echo "No screenshot changes to commit"
             exit 0
           fi
-          git commit -m "chore: Pixel-class Fern screenshots (API 34)"
+          git commit -m "chore: Pixel-class Frond screenshots (API 34)"
           # Race-safe push: another concurrent run may have committed first
           for i in 1 2 3 4 5; do
-            if git push origin HEAD:main; then
+            if git push origin HEAD:frond; then
               echo "Pushed screenshots"
               exit 0
             fi
             echo "Push rejected (attempt $i) — rebase and retry"
-            git fetch origin main
-            git rebase origin/main || {
+            git fetch origin frond
+            git rebase origin/frond || {
               git rebase --abort || true
-              git reset --soft origin/main
+              git reset --soft origin/frond
               git add screenshots/*.png
               if git diff --staged --quiet; then
-                echo "Screenshots already up to date on main"
+                echo "Screenshots already up to date on frond"
                 exit 0
               fi
-              git commit -m "chore: Pixel-class Fern screenshots (API 34)"
+              git commit -m "chore: Pixel-class Frond screenshots (API 34)"
             }
             sleep $((i * 2))
           done
@@ -110,5 +91,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fern-screenshots
+          name: frond-screenshots
           path: screenshots/

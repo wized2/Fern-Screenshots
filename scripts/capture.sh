@@ -1,116 +1,75 @@
 #!/usr/bin/env bash
-set -eux
+set -euxo pipefail
 adb wait-for-device
 sleep 3
-adb shell settings put global window_animation_scale 0
-adb shell settings put global transition_animation_scale 0
-adb shell settings put global animator_duration_scale 0
-
-# Force system dark theme so Fern home renders in dark (Material You / system)
-adb shell cmd uimode night yes || adb shell settings put secure ui_night_mode 2 || true
-sleep 1
-
-adb install -r -t -g apk/fern.apk
-
-# Production release id vs debug build
-if [ "${PKG_MODE:-release}" = "debug" ]; then
-  PKG=com.endroid.fern.debug
-else
-  PKG=com.endroid.fern
-fi
-ACT=com.endroid.fern.MainActivity
-
-for p in android.permission.POST_NOTIFICATIONS; do
-  adb shell pm grant "$PKG" "$p" 2>/dev/null || true
+for s in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb shell settings put global "$s" 0
 done
 
-adb shell am force-stop "$PKG" 2>/dev/null || true
-adb shell am start -W -n "$PKG/$ACT" || adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1
-sleep 6
+# Clean status bar
+adb shell settings put global sysui_demo_allowed 1
+demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
+demo enter
+demo clock -e hhmm 0900
+demo battery -e level 100 -e plugged false
+demo notifications -e visible false
 
-dismiss_dialog() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
-  python3 - <<'PY'
-import re,subprocess
-try:
-  xml=open("/tmp/ui.xml",encoding="utf-8",errors="ignore").read()
-except Exception:
-  raise SystemExit(0)
-for label in ("Allow","While using the app","ONLY THIS TIME","Only this time","OK","Got it","Continue"):
-  m=re.search(r'(?:text|content-desc)="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'%re.escape(label), xml)
-  if m:
-    x1,y1,x2,y2=map(int,m.groups())
-    subprocess.check_call(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)])
-    print("dismissed", label)
-    break
-PY
-  sleep 1
-}
-dismiss_dialog || true
-dismiss_dialog || true
-
+adb install -r -g apk/frond.apk
+PKG=com.endroid.frond
 mkdir -p screenshots raw
 
+# Taps the element with this exact text or description. Fails if it never shows up.
 tap() {
-  local label="$1"
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1
-  python3 - "$label" <<'PY'
-import sys,re,subprocess
-label=sys.argv[1]
-xml=open("/tmp/ui.xml",encoding="utf-8",errors="ignore").read()
-for attr in ("text","content-desc"):
-    m=re.search(r'%s="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'%(attr,re.escape(label)), xml)
-    if not m:
-        m=re.search(r'%s="[^"]*%s[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'%(attr,re.escape(label)), xml)
-    if m:
-        x1,y1,x2,y2=map(int,m.groups())
-        subprocess.check_call(["adb","shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)])
-        print("ok", label)
+  for _ in 1 2 3 4 5; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+    if python3 - "$1" <<'PY'
+import sys, subprocess
+import xml.etree.ElementTree as ET
+label = sys.argv[1].lower()
+for node in ET.parse("/tmp/ui.xml").iter("node"):
+    if label in (node.get("text", "").lower(), node.get("content-desc", "").lower()):
+        x1, y1, x2, y2 = map(int, node.get("bounds").replace("][", ",").strip("[]").split(","))
+        subprocess.check_call(["adb", "shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2)])
         sys.exit(0)
-print("missing", label)
 sys.exit(1)
 PY
+    then sleep 3; return 0; fi
+    sleep 2
+  done
+  echo "missing: $1"
+  adb exec-out screencap -p > "screenshots/failed.png"
+  return 1
+}
+shot() { adb exec-out screencap -p > "raw/$1.png"; }
+night() { adb shell cmd uimode night "$1"; sleep 2; }
+launch() {
+  adb shell am force-stop "$PKG"
+  adb shell am start -W -n "$PKG/$PKG.MainActivity"
+  sleep 4
 }
 
-# --- Home dark (only home is captured in dark) ---
-adb shell cmd uimode night yes || adb shell settings put secure ui_night_mode 2 || true
-sleep 1
-adb shell am force-stop "$PKG" 2>/dev/null || true
-adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || true
-sleep 4
-tap "Home" || true
-sleep 2
-adb exec-out screencap -p > raw/01_home_dark.png
+night yes; launch; shot 01_home_dark
+night no; launch; shot 01_home_light
 
-# --- Light theme for home + all other screens ---
-adb shell cmd uimode night no || adb shell settings put secure ui_night_mode 1 || true
-sleep 1
-adb shell am force-stop "$PKG" 2>/dev/null || true
-adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || true
-sleep 4
-tap "Home" || true
-sleep 2
-adb exec-out screencap -p > raw/01_home_light.png
-# Primary gallery home stays light (matches Details/Apps/More)
-cp raw/01_home_light.png raw/01_home.png
+night yes; launch
+tap "New widget"; shot 02_create
 
-tap "Details" || true
-sleep 3
-adb exec-out screencap -p > raw/02_details.png
+launch
+tap "Device rings"; shot 03_preview
 
-tap "Apps" || true
-sleep 3
-adb exec-out screencap -p > raw/03_apps.png
+# Put two template widgets on the launcher. The second button is the launcher's own dialog.
+for name in "Wallpaper clock" "Device rings"; do
+  launch
+  tap "$name"
+  tap "Add to home screen"
+  tap "Add to home screen"
+done
+adb shell input keyevent KEYCODE_HOME
+sleep 5
+shot 04_homescreen
 
-tap "More" || true
-sleep 3
-adb exec-out screencap -p > raw/05_more.png
-
-tap "Settings" || true
-sleep 3
-adb exec-out screencap -p > raw/04_settings.png
+launch; shot 05_saved
 
 python3 <<'PY'
 from pathlib import Path
@@ -139,18 +98,11 @@ def frame(src, dst):
     d.rounded_rectangle((0,int(bh*0.24)+75,5,int(bh*0.24)+150), radius=3, fill=(40,40,44,255))
     body.save(dst)
 
-names = ["01_home.png","02_details.png","03_apps.png","04_settings.png","05_more.png"]
-extras = ["01_home_dark.png","01_home_light.png"]
-for n in names + extras:
-    p = RAW/n
-    if n in extras and not p.exists():
-        print("skip missing extra", n)
-        continue
-    assert p.exists(), n
-    assert p.stat().st_size > 20000, (n, p.stat().st_size)
-    frame(p, OUT/n)
-    (OUT/f"raw_{n}").write_bytes(p.read_bytes())
-    print("ok", n, p.stat().st_size)
-print("all screenshots ok")
+names = sorted(p.name for p in RAW.glob("*.png"))
+assert len(names) == 6, names
+for n in names:
+    assert (RAW/n).stat().st_size > 20000, n
+    frame(RAW/n, OUT/n)
+    (OUT/f"raw_{n}").write_bytes((RAW/n).read_bytes())
+    print("ok", n)
 PY
-ls -la screenshots
